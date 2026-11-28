@@ -13,6 +13,10 @@ describe("orthodox orientation rules", () => {
     expect(orientationChurchOptions("eastern").map(b => b.value)).not.toContain("Eastern Orthodox");
     expect(orientationChurchOptions("oriental").map(b => b.value)).not.toContain("Oriental Orthodox");
   });
+  test("Not Orthodox leaves the reader undecided and shows every tradition", () => {
+    expect(orientationForBranch("Not Orthodox")).toBe("undecided");
+    expect(orientationFilter(orientationForBranch("Not Orthodox"))).toBe("all");
+  });
   test("new accounts are eligible for the sticker", () => {
     expect(shouldShowOrientationOnboarding(ORIENTATION_SIGNUP_METADATA, false)).toBe(true);
   });

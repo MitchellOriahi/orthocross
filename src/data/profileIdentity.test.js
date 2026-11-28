@@ -18,6 +18,12 @@ describe("Profile identity branches", () => {
     expect(getBranchTradition("Exploring Orthodoxy")).toBe("unaffiliated");
     expect(getBranchTradition(null)).toBe("unaffiliated");
   });
+  test("Not Orthodox sits in the Other group and stays grey", () => {
+    const option = ORTHODOX_BRANCHES.find(branch => branch.value === "Not Orthodox");
+    expect(option?.label).toBe("Not Orthodox");
+    expect(option?.group).toBe("Other");
+    expect(getBranchTradition("Not Orthodox")).toBe("unaffiliated");
+  });
   test("patron saints retain their exact unique roster identities", () => {
     expect(PATRON_SAINT_OPTIONS.find(saint => saint.value === "michael")?.label).toBe("Archangel Michael");
     expect(new Set(PATRON_SAINT_OPTIONS.map(saint => saint.value)).size).toBe(PATRON_SAINT_OPTIONS.length);
