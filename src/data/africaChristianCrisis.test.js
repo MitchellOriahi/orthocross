@@ -47,7 +47,7 @@ describe("Africa Christian aid donation notice", () => {
     const requiredKeys = [
       AFRICA_AID_MESSAGE,
       "Learn where Christians face targeted violence in Africa",
-      "Targeted Violence Against Christians in Africa",
+      "Violence Against Christians in Africa",
       "Select a country to read what Christians are facing there.",
       "Based on reporting from Open Doors and Aid to the Church in Need.",
       "Situation facing Christians in this country",

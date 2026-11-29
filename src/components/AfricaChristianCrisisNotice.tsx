@@ -68,14 +68,14 @@ export const AfricaChristianCrisisNotice = ({
         >
           <DialogHeader className="text-left space-y-1.5 pr-6">
             <DialogTitle className="text-lg font-semibold leading-snug">
-              {tr("Targeted Violence Against Christians in Africa")}
+              {tr("Violence Against Christians in Africa")}
             </DialogTitle>
             <DialogDescription className="text-xs leading-relaxed">
               {tr("Select a country to read what Christians are facing there.")}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain -mx-1 px-1 space-y-1.5">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain -mx-1 px-1 py-2 space-y-1.5">
             {AFRICA_CRISIS_COUNTRIES.map((country) => (
               <button
                 key={country.id}
