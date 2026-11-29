@@ -18,6 +18,7 @@ import { purchaseDonation, getAvailableDonationProducts, getSubscriptionProductI
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatDonationMoney } from "@/lib/donationCurrency";
 import { DonationCurrencyEstimate } from "./DonationCurrencyEstimate";
+import { AfricaChristianCrisisNotice } from "./AfricaChristianCrisisNotice";
 import { observeDonationPeek } from "@/lib/donationPeek";
 import { DONOR_TIER_INTRO_KEY, shouldPulseArchangel, completesDonorTierIntro } from "@/lib/donorTierIntro";
 
@@ -309,6 +310,8 @@ export const DonationDialog = ({ open, onOpenChange, initialAmount, onCancel }: 
               </div>
             </>
           )}
+
+          <AfricaChristianCrisisNotice effectiveAmount={effectiveAmount} parentOpen={open} />
 
           <StoreCustomAmounts
             amounts={storeAmounts}
