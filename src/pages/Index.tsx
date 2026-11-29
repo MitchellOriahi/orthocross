@@ -21,6 +21,7 @@ import { introInfoClick, dismissIntroTutorial } from "@/lib/bibleIntroFlow";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { DonateButton } from "@/components/DonateButton";
 import { LanguageButton } from "@/components/LanguageButton";
+import { BibleVerseSearch } from "@/components/BibleVerseSearch";
 
 interface ReadingProgress {
   id: string;
@@ -58,6 +59,7 @@ const Index = () => {
   const [showChapterMarking, setShowChapterMarking] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [infoPulse, setInfoPulse] = useState(false);
+  const [isSearchingVerses, setIsSearchingVerses] = useState(false);
   
   const { oldTestament, newTestament, additional } = getCategorizedBooks();
 
@@ -279,6 +281,20 @@ const Index = () => {
     });
   };
 
+  const openSearchedVerse = (bookTitle: string, chapter: number, verse: number) => {
+    const scripture = BIBLE_BOOKS.find((b) => b.title === bookTitle);
+    if (!scripture) return;
+    navigate('/reading', {
+      state: {
+        book: scripture.title,
+        bookName: scripture.bookName,
+        chapter,
+        totalChapters: scripture.totalChapters,
+        verse,
+      }
+    });
+  };
+
   const getLastReadScripture = () => {
     if (!lastRead) return null;
     return BIBLE_BOOKS.find(s => s.title === lastRead.book_key);
@@ -414,6 +430,13 @@ const Index = () => {
 
                 {showTutorial && <BibleProgressTutorial onComplete={handleTutorialComplete} />}
 
+                <BibleVerseSearch
+                  onSelectVerse={openSearchedVerse}
+                  onActiveChange={setIsSearchingVerses}
+                />
+
+                {!isSearchingVerses && (
+                  <>
                 {/* OLD TESTAMENT */}
                 <Card className="border-orange-500/30 bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-950/20 dark:to-orange-900/20">
                   <CardContent className="p-6">
@@ -550,6 +573,8 @@ const Index = () => {
                     </div>
                   </CardContent>
                 </Card>
+                  </>
+                )}
               </div>
             </>
           )}

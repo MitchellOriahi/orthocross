@@ -66,6 +66,7 @@ const Reading = () => {
   const bookName = state.bookName || "Gospel of John";
   const initialChapter = state.chapter || 1;
   const totalChapters = state.totalChapters || 21;
+  const initialVerse = typeof state.verse === "number" && state.verse >= 1 ? state.verse : null;
 
   const [fontSize, setFontSize] = useState([18]);
   const [chapter, setChapter] = useState(initialChapter);
@@ -84,6 +85,7 @@ const Reading = () => {
   const [selectedColor, setSelectedColor] = useState('yellow');
   const [currentVerseIndex, setCurrentVerseIndex] = useState(0);
   const [progress, setProgress] = useState(0);
+  const pendingTargetVerseRef = useRef<number | null>(initialVerse);
   const versesCacheKey = `cached_verses_${book}_${chapter}_${currentTranslation.id}`;
   const [verses, setVerses] = useState<Array<{number: number; text: string}>>(() => {
     try {
@@ -112,6 +114,23 @@ const Reading = () => {
       el.scrollTop = 0;
     });
   }, []);
+
+  useEffect(() => {
+    const targetVerse = pendingTargetVerseRef.current;
+    if (!targetVerse || loadingVerses || verses.length === 0 || chapter !== initialChapter) return;
+    const idx = verses.findIndex((v) => v.number === targetVerse);
+    if (idx < 0) return;
+    pendingTargetVerseRef.current = null;
+    setSelectedVerse(verses[idx].number);
+    if (readingMode === "page") {
+      setCurrentVerseIndex(idx);
+    } else {
+      requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>(`[data-verse-number="${verses[idx].number}"]`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
+  }, [verses, loadingVerses, chapter, initialChapter, readingMode]);
 
 
 
@@ -1007,6 +1026,7 @@ const Reading = () => {
                       return (
                         <div
                           key={verse.number}
+                          data-verse-number={verse.number}
                           className={`
                             group relative p-3 rounded-lg transition-all cursor-pointer
                             ${highlightColor ? highlightColor.bg : 'hover:bg-muted/50'}
