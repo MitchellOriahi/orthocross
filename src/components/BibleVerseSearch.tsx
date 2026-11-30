@@ -5,7 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getUserPreferredTranslation } from "@/data/bibleTranslations";
-import { normalizeSearchQuery, type BibleSearchMatch } from "@/lib/bibleSearch";
+import {
+  MIN_SEARCH_QUERY_LENGTH,
+  getCodePointLength,
+  normalizeSearchQuery,
+  prepareUpstreamSearchQuery,
+  type BibleSearchMatch,
+} from "@/lib/bibleSearch";
 
 const PAGE_SIZE = 25;
 const STORAGE_KEY = "orthocross_bible_verse_search";
@@ -30,7 +36,13 @@ function readStoredSearch(translationId: string): CachedSearch | null {
     const raw = sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedSearch;
-    if (parsed.translationId !== translationId || !parsed.query) return null;
+    if (
+      parsed.translationId !== translationId ||
+      !parsed.query ||
+      getCodePointLength(prepareUpstreamSearchQuery(parsed.query)) < MIN_SEARCH_QUERY_LENGTH
+    ) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;
@@ -64,12 +76,17 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [searchedQuery, setSearchedQuery] = useState(initial?.query ?? "");
+  const [searchedKey, setSearchedKey] = useState(
+    initial?.query ? `${translationId}::${prepareUpstreamSearchQuery(initial.query)}` : "",
+  );
 
   const requestIdRef = useRef(0);
   const debounceTimerRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const normalized = normalizeSearchQuery(query);
+  const effectiveQuery = prepareUpstreamSearchQuery(query);
+  const isShortQuery = getCodePointLength(effectiveQuery) < MIN_SEARCH_QUERY_LENGTH;
+  const currentKey = `${translationId}::${effectiveQuery}`;
   const isActive = normalized.length > 0;
 
   useEffect(() => {
@@ -78,20 +95,22 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
 
   const runSearch = useCallback(
     async (searchText: string, nextPage: number, append: boolean) => {
-      const clean = normalizeSearchQuery(searchText);
-      if (clean.length < 2) {
+      const clean = prepareUpstreamSearchQuery(searchText);
+      if (getCodePointLength(clean) < MIN_SEARCH_QUERY_LENGTH) {
+        requestIdRef.current += 1;
         setResults([]);
         setTotal(0);
         setHasMore(false);
         setError(null);
-        setSearchedQuery("");
+        setSearchedKey("");
         setLoading(false);
         setLoadingMore(false);
-        if (clean.length === 0) writeStoredSearch(null);
+        if (normalizeSearchQuery(searchText).length === 0) writeStoredSearch(null);
         return;
       }
 
       const cacheKey = `${translationId}::${clean.toLowerCase()}`;
+      const nextSearchedKey = `${translationId}::${clean}`;
       if (!append && nextPage === 1 && memoryCache.has(cacheKey)) {
         const hit = memoryCache.get(cacheKey)!;
         setResults(hit.results);
@@ -99,7 +118,7 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
         setPage(1);
         setHasMore(hit.hasMore);
         setSearchedLabel(hit.searchedTranslation);
-        setSearchedQuery(clean);
+        setSearchedKey(nextSearchedKey);
         setError(null);
         setLoading(false);
         writeStoredSearch({ ...hit, query: clean, translationId, page: 1 });
@@ -136,7 +155,7 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
         setPage(nextPage);
         setHasMore(nextHasMore);
         setSearchedLabel(label);
-        setSearchedQuery(clean);
+        setSearchedKey(nextSearchedKey);
       } catch (err) {
         if (reqId !== requestIdRef.current) return;
         const msg = err instanceof Error && err.message.includes("busy")
@@ -154,27 +173,24 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
   );
 
   useEffect(() => {
-    if (normalized === searchedQuery && (results.length > 0 || normalized.length < 2)) {
-      if (normalized.length === 0) {
-        setResults([]);
-        setTotal(0);
-        setHasMore(false);
-        setError(null);
-        writeStoredSearch(null);
-      }
-      return;
-    }
-    if (normalized.length < 2) {
+    if (isShortQuery) {
+      requestIdRef.current += 1;
       setResults([]);
       setTotal(0);
       setHasMore(false);
       setError(null);
-      setSearchedQuery("");
+      setSearchedKey("");
+      setLoading(false);
+      setLoadingMore(false);
+      if (normalized.length === 0) writeStoredSearch(null);
+      return;
+    }
+    if (currentKey === searchedKey && !error) {
       return;
     }
     debounceTimerRef.current = window.setTimeout(() => {
       debounceTimerRef.current = null;
-      runSearch(normalized, 1, false);
+      runSearch(effectiveQuery, 1, false);
     }, 450);
     return () => {
       if (debounceTimerRef.current !== null) {
@@ -182,7 +198,7 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
         debounceTimerRef.current = null;
       }
     };
-  }, [normalized, language, translationId, runSearch, searchedQuery, results.length]);
+  }, [normalized, effectiveQuery, isShortQuery, currentKey, searchedKey, error, language, runSearch]);
 
   const handleClear = () => {
     if (debounceTimerRef.current !== null) {
@@ -196,7 +212,7 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
     setPage(1);
     setHasMore(false);
     setError(null);
-    setSearchedQuery("");
+    setSearchedKey("");
     setLoading(false);
     setLoadingMore(false);
     writeStoredSearch(null);
@@ -209,7 +225,7 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
-    if (normalized.length >= 2) runSearch(normalized, 1, false);
+    if (!isShortQuery) runSearch(effectiveQuery, 1, false);
   };
 
   return (
@@ -241,9 +257,9 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
 
       {isActive && (
         <section aria-live="polite" className="space-y-4">
-          {normalized.length < 2 ? (
+          {isShortQuery ? (
             <p className="px-1 text-sm text-muted-foreground">
-              {tr("Type at least 2 characters to search verses.")}
+              {tr("Type at least 3 characters to search verses.")}
             </p>
           ) : loading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
@@ -253,11 +269,11 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
           ) : error ? (
             <div className="rounded-xl border border-border bg-card/60 p-5 text-center space-y-3">
               <p className="text-sm text-muted-foreground">{error}</p>
-              <Button variant="outline" size="sm" onClick={() => runSearch(normalized, 1, false)}>
+              <Button variant="outline" size="sm" onClick={() => runSearch(effectiveQuery, 1, false)}>
                 {tr("Try Again")}
               </Button>
             </div>
-          ) : results.length === 0 && searchedQuery === normalized ? (
+          ) : results.length === 0 && searchedKey === currentKey ? (
             <div className="rounded-xl border border-border bg-card/60 p-6 text-center space-y-1">
               <p className="font-medium text-foreground">{tr("No verses found matching those keywords.")}</p>
               <p className="text-sm text-muted-foreground">{tr("Try different or fewer keywords.")}</p>
@@ -301,7 +317,7 @@ export const BibleVerseSearch = ({ onSelectVerse, onActiveChange }: BibleVerseSe
                 <div className="flex justify-center pt-1">
                   <Button
                     variant="outline"
-                    onClick={() => runSearch(searchedQuery, page + 1, true)}
+                    onClick={() => runSearch(effectiveQuery, page + 1, true)}
                     disabled={loadingMore}
                     className="gap-2"
                   >

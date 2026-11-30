@@ -3,7 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   CANONICAL_BOOKS,
+  MIN_SEARCH_QUERY_LENGTH,
   cleanBibleSearchText,
+  getCodePointLength,
+  prepareUpstreamSearchQuery,
   rankAndFilterVerses,
   resolveSearchSources,
 } from "./bibleSearch.ts";
@@ -50,6 +53,25 @@ describe("bibleSearch", () => {
     expect(results.map((r) => `${r.book} ${r.chapter}:${r.verse}`)).toEqual(["John 3:16"]);
   });
 
+  test("enforces 3-character minimum length and cleans quotes, smart apostrophes, and outer punctuation", () => {
+    expect(MIN_SEARCH_QUERY_LENGTH).toBe(3);
+    expect(getCodePointLength(prepareUpstreamSearchQuery("in"))).toBe(2);
+    expect(getCodePointLength(prepareUpstreamSearchQuery("in "))).toBe(2);
+    expect(getCodePointLength("😀😀")).toBe(2);
+    expect(prepareUpstreamSearchQuery("😀😀")).toBe("");
+    expect(prepareUpstreamSearchQuery("...")).toBe("");
+    expect(prepareUpstreamSearchQuery('"in the beginning"')).toBe("in the beginning");
+    expect(prepareUpstreamSearchQuery("“Lord’s”")).toBe("Lord's");
+    expect(prepareUpstreamSearchQuery("Jesus wept.")).toBe("Jesus wept");
+
+    const results = rankAndFilterVerses(
+      [{ book: 43, chapter: 11, verse: 35, text: "Jesus wept." }],
+      '"Jesus wept."',
+    );
+    expect(results).toHaveLength(1);
+    expect(results[0].exactPhrase).toBe(true);
+  });
+
   test("supports non-English scripts and split OT/NT translations", () => {
     expect(CANONICAL_BOOKS).toHaveLength(66);
     expect(resolveSearchSources("osb").label).toBe("KJV");
@@ -79,7 +101,7 @@ describe("bibleSearch", () => {
       "Search verses by keywords...",
       "Search verses by keywords",
       "Clear search",
-      "Type at least 2 characters to search verses.",
+      "Type at least 3 characters to search verses.",
       "Searching verses...",
       "Search is momentarily busy. Please try again in a moment.",
       "Could not search verses right now. Please try again.",

@@ -41,6 +41,8 @@ export const ADDITIONAL_BOOKS: readonly string[] = [
   "1 Enoch", "Jubilees", "1 Meqabyan", "2 Meqabyan", "3 Meqabyan",
 ];
 
+export const MIN_SEARCH_QUERY_LENGTH = 3;
+
 const BOOK_ORDER = new Map<string, number>([
   ...CANONICAL_BOOKS.map((name, idx): [string, number] => [name, idx + 1]),
   ...ADDITIONAL_BOOKS.map((name, idx): [string, number] => [name, 67 + idx]),
@@ -99,6 +101,19 @@ export function normalizeSearchQuery(raw: string): string {
   return raw.replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
+export function getCodePointLength(value: string): number {
+  return Array.from(value).length;
+}
+
+export function prepareUpstreamSearchQuery(raw: string): string {
+  return normalizeSearchQuery(
+    raw
+      .replace(/[\u2018\u2019\u02BC]/g, "'")
+      .replace(/["\u201C\u201D\u00AB\u00BB]/g, " ")
+      .replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, ""),
+  );
+}
+
 export function cleanBibleSearchText(raw: string): string {
   return raw
     .replace(/<S>\d+<\/S>/gi, "")
@@ -124,7 +139,7 @@ export function extractSearchKeywords(query: string): {
   all: string[];
   significant: string[];
 } {
-  const phrase = normalizeSearchQuery(query).toLowerCase();
+  const phrase = prepareUpstreamSearchQuery(query).toLowerCase();
   const all = phrase.match(/[\p{L}\p{N}]+/gu) ?? [];
   const significant = all.filter((w) => w.length > 1 && !ENGLISH_STOPWORDS.has(w));
   return {

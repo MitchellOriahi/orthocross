@@ -1,9 +1,12 @@
 export {
   ADDITIONAL_BOOKS,
   CANONICAL_BOOKS,
+  MIN_SEARCH_QUERY_LENGTH,
   cleanBibleSearchText,
   extractSearchKeywords,
+  getCodePointLength,
   normalizeSearchQuery,
+  prepareUpstreamSearchQuery,
   rankAndFilterVerses,
   resolveSearchSources,
   type BibleSearchMatch,

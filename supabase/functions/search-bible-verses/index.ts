@@ -2,8 +2,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import {
   ADDITIONAL_BOOKS,
+  MIN_SEARCH_QUERY_LENGTH,
   extractSearchKeywords,
+  getCodePointLength,
   normalizeSearchQuery,
+  prepareUpstreamSearchQuery,
   rankAndFilterVerses,
   resolveSearchSources,
   type BibleSearchMatch,
@@ -13,6 +16,7 @@ import {
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 200;
+const UPSTREAM_TIMEOUT_MS = 12_000;
 
 interface CacheEntry {
   expiresAt: number;
@@ -51,6 +55,10 @@ async function fetchBolls(
   query: string,
   matchWhole: boolean,
 ): Promise<{ candidates: RawBibleSearchCandidate[]; rateLimited: boolean }> {
+  if (getCodePointLength(query) < MIN_SEARCH_QUERY_LENGTH) {
+    return { candidates: [], rateLimited: false };
+  }
+
   const params = new URLSearchParams({
     search: query,
     match_case: "false",
@@ -60,13 +68,31 @@ async function fetchBolls(
   });
   const url = `https://bolls.life/v2/find/${encodeURIComponent(source.code)}?${params.toString()}`;
 
-  let response = await fetch(url, { headers: { "User-Agent": "OrthoCross/1.0" } });
+  const fetchOnce = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+    try {
+      return await fetch(url, {
+        headers: { "User-Agent": "OrthoCross/1.0" },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let response = await fetchOnce();
   if (response.status === 429) {
     await new Promise((resolve) => setTimeout(resolve, 650));
-    response = await fetch(url, { headers: { "User-Agent": "OrthoCross/1.0" } });
+    response = await fetchOnce();
   }
   if (response.status === 429) {
     return { candidates: [], rateLimited: true };
+  }
+  if (response.status === 400) {
+    const detail = (await response.text().catch(() => "")).slice(0, 200);
+    console.warn(`Bible search upstream rejected query (${source.code}):`, detail);
+    return { candidates: [], rateLimited: false };
   }
   if (!response.ok) {
     throw new Error(`Bible search service error: ${response.status}`);
@@ -114,11 +140,12 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => null);
     const query = normalizeSearchQuery(typeof body?.query === "string" ? body.query : "");
+    const upstreamQuery = prepareUpstreamSearchQuery(query);
     const translation = typeof body?.translation === "string" ? body.translation.toLowerCase() : "osb";
     const page = Number.isInteger(body?.page) && body.page >= 1 ? body.page : 1;
     const limit = Number.isInteger(body?.limit) && body.limit >= 1 && body.limit <= 50 ? body.limit : 25;
 
-    if (query.length < 2) {
+    if (getCodePointLength(upstreamQuery) < MIN_SEARCH_QUERY_LENGTH) {
       return json({
         results: [],
         total: 0,
@@ -131,24 +158,35 @@ Deno.serve(async (req) => {
     }
 
     const { label: searchedTranslation, sources } = resolveSearchSources(translation);
-    const cacheKey = `${searchedTranslation}::${query.toLowerCase()}`;
+    const cacheKey = `${searchedTranslation}::${upstreamQuery.toLowerCase()}`;
     let cached = getCached(cacheKey);
 
     if (!cached) {
       const candidates: RawBibleSearchCandidate[] = [];
       let sawRateLimit = false;
+      let succeededSources = 0;
+      let lastError: unknown = null;
 
       for (const source of sources) {
-        const exact = await fetchBolls(source, query, true);
-        if (exact.rateLimited) sawRateLimit = true;
-        candidates.push(...exact.candidates);
+        try {
+          const exact = await fetchBolls(source, upstreamQuery, true);
+          if (exact.rateLimited) sawRateLimit = true;
+          else succeededSources += 1;
+          candidates.push(...exact.candidates);
+        } catch (err) {
+          lastError = err;
+        }
+      }
+
+      if (succeededSources === 0 && !sawRateLimit && lastError) {
+        throw lastError;
       }
 
       const exactCount = candidates.length;
       if (!sawRateLimit && exactCount < 40) {
         for (const source of sources) {
           try {
-            const broad = await fetchBolls(source, query, false);
+            const broad = await fetchBolls(source, upstreamQuery, false);
             if (!broad.rateLimited) candidates.push(...broad.candidates);
           } catch {
             // Keep exact matches if supplemental broad query fails.
@@ -161,7 +199,7 @@ Deno.serve(async (req) => {
       }
 
       // Also search imported Orthodox Additional Readings in bible_verses if present.
-      const { significant } = extractSearchKeywords(query);
+      const { significant } = extractSearchKeywords(upstreamQuery);
       const primaryKeyword = significant[0];
       if (primaryKeyword && primaryKeyword.length >= 2) {
         try {
@@ -187,7 +225,7 @@ Deno.serve(async (req) => {
         }
       }
 
-      const matches = rankAndFilterVerses(candidates, query);
+      const matches = rankAndFilterVerses(candidates, upstreamQuery);
       cached = {
         expiresAt: Date.now() + CACHE_TTL_MS,
         searchedTranslation,
