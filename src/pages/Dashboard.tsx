@@ -12,6 +12,7 @@ import { DonationPromptDialog } from "@/components/DonationPromptDialog";
 import { Journal } from "@/components/Journal";
 import { VerseOfTheDayCard } from "@/components/VerseOfTheDayCard";
 import { ReadingRecents } from "@/components/ReadingRecents";
+import { useReadingRecents } from "@/hooks/useReadingRecents";
 import { BottomNavigation } from "@/components/BottomNavigation";
 import { GuardianAngelDialog } from "@/components/GuardianAngelDialog";
 import { StreakMilestoneShare } from "@/components/StreakMilestoneShare";
@@ -34,6 +35,7 @@ const Dashboard = () => {
   const { signOut, user } = useAuth();
   const { theme } = useTheme();
   const { t } = useLanguage();
+  const { enabled: recentsEnabled } = useReadingRecents();
   const { toast } = useToast();
   const { completionStatus, checkCompletion, resetAllProgress } = useCompletionTracking();
   const [streakDays, setStreakDays] = useState<number | null>(() => {
@@ -398,7 +400,7 @@ const Dashboard = () => {
             </Card>
           ) : lastReading ? (
             <Card className="border-2 border-primary/20 shadow-lg">
-              <CardContent className="p-6 pb-3">
+              <CardContent className={recentsEnabled ? "p-6 pb-3" : "p-6"}>
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
