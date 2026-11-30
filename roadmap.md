@@ -1,3 +1,6 @@
+# Reading recents
+- [x] Add account-scoped reading history below Continue Reading, expandable by date, with a saved Settings visibility switch. Eleven tests pass; signed-in visits, chapter reopening, disable/reload/re-enable and preserved history verified on phone and desktop. Existing reading progress seeds older recents; new visits and the visibility choice are saved per account on this device. Installed iPhone needs an updated app release.
+
 # Brief notification pop-ups
 - [x] Apply three-second timing to one sentence or less and six seconds to longer notifications; allow direct mobile swiping without an X. Four rule tests and both live notification hosts passed timing and swipe checks, with no runtime errors.
 - [ ] Installed iPhone behavior: requires an updated app release; native-device gestures cannot be tested here.

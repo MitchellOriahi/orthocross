@@ -11,6 +11,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { DonationPromptDialog } from "@/components/DonationPromptDialog";
 import { Journal } from "@/components/Journal";
 import { VerseOfTheDayCard } from "@/components/VerseOfTheDayCard";
+import { ReadingRecents } from "@/components/ReadingRecents";
 import { BottomNavigation } from "@/components/BottomNavigation";
 import { GuardianAngelDialog } from "@/components/GuardianAngelDialog";
 import { StreakMilestoneShare } from "@/components/StreakMilestoneShare";
@@ -468,6 +469,7 @@ const Dashboard = () => {
                     <Play className="w-4 h-4" />
                     Continue Reading
                   </Button>
+                  <ReadingRecents />
                 </div>
               </CardContent>
             </Card>

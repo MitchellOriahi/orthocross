@@ -28,8 +28,14 @@ import { TraditionChoiceDialog } from "@/components/OrientationOnboarding";
 import { useToast } from "@/hooks/use-toast";
 import { PROFILE_UPDATED_TOAST } from "@/lib/profileToast";
 import { getDeviceTimezone } from "@/lib/deviceTimezone";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useReadingRecents } from "@/hooks/useReadingRecents";
+import { readingRecentsLabels } from "@/lib/readingRecentsLabels";
 
 const Settings = () => {
+  const { language } = useLanguage();
+  const recentsLabels = readingRecentsLabels(language);
+  const { enabled: recentsEnabled, setEnabled: setRecentsEnabled } = useReadingRecents();
   const orientation = useOrthodoxOrientation();
   const navigate = useNavigate();
   const { theme } = useTheme();
@@ -289,6 +295,17 @@ const Settings = () => {
       {/* Main Content */}
       <main className="container mx-auto px-4 py-8 max-w-2xl">
         <div className="space-y-6">
+          <Card className="shadow-elevated">
+            <CardHeader>
+              <CardTitle data-no-translate>{recentsLabels.reading}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between gap-4">
+                <label htmlFor="reading-recents-enabled" className="font-medium" data-no-translate>{recentsLabels.show}</label>
+                <Switch id="reading-recents-enabled" className="shrink-0" checked={recentsEnabled} onCheckedChange={setRecentsEnabled} />
+              </div>
+            </CardContent>
+          </Card>
           {/* Music Settings */}
           <Card className="shadow-elevated">
             <CardHeader>

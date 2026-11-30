@@ -1,4 +1,5 @@
 import { useLanguage } from "@/contexts/LanguageContext";
+import { saveReadingRecents } from "@/hooks/useReadingRecents";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { useScriptureSpeech } from "@/hooks/useScriptureSpeech";
 import { SpeakableText, tokenize, type Token } from "@/components/reading/SpeakableText";
@@ -22,6 +23,7 @@ import { bibleContent, BIBLE_BOOKS } from "@/data/bibleContent";
 import { 
   BibleTranslation, 
   getUserPreferredTranslation,
+  getTranslationById,
 } from "@/data/bibleTranslations";
 import { useTheme } from "next-themes";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -75,10 +77,24 @@ const Reading = () => {
     return (saved === 'scroll' || saved === 'page') ? saved : 'scroll';
   });
   const [currentTranslation, setCurrentTranslation] = useState<BibleTranslation>(() => 
-    getUserPreferredTranslation()
+    getTranslationById(state.translationId) ?? getUserPreferredTranslation()
   );
   const { language: appLanguage } = useLanguage();
-  useEffect(() => { setCurrentTranslation(getUserPreferredTranslation()); }, [appLanguage]);
+  const previousAppLanguage = useRef(appLanguage);
+  useEffect(() => {
+    if (previousAppLanguage.current === appLanguage) return;
+    previousAppLanguage.current = appLanguage;
+    setCurrentTranslation(getUserPreferredTranslation());
+  }, [appLanguage]);
+  useEffect(() => {
+    const bookInfo = BIBLE_BOOKS.find(item => item.title === book);
+    if (!user?.id || !bookInfo || chapter < 1 || chapter > bookInfo.totalChapters) return;
+    saveReadingRecents(user.id, [{
+      book, chapter, translationId: currentTranslation.id,
+      verse: chapter === initialChapter ? initialVerse ?? undefined : undefined,
+      visitedAt: new Date().toISOString(),
+    }]);
+  }, [user?.id, book, chapter, currentTranslation.id, initialChapter, initialVerse]);
   const [highlights, setHighlights] = useState<VerseHighlight[]>([]);
   const [bookmarks, setBookmarks] = useState<VerseBookmark[]>([]);
   const [selectedVerse, setSelectedVerse] = useState<number | null>(null);

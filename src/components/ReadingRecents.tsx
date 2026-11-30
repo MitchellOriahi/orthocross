@@ -1,0 +1,114 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { Content as DialogSurface } from '@radix-ui/react-dialog';
+import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { supabase } from '@/integrations/supabase/client';
+import { BIBLE_BOOKS } from '@/data/bibleContent';
+import { getTranslationById } from '@/data/bibleTranslations';
+import { useReadingRecents, saveReadingRecents } from '@/hooks/useReadingRecents';
+import { groupReadingRecents, type ReadingRecent } from '@/lib/readingRecents';
+import { readingRecentsLabels } from '@/lib/readingRecentsLabels';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogPortal, DialogOverlay, DialogTitle } from '@/components/ui/dialog';
+
+export function ReadingRecents() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { language, tr } = useLanguage();
+  const { items, enabled } = useReadingRecents();
+  const [expanded, setExpanded] = useState(false);
+  const labels = readingRecentsLabels(language);
+
+  useEffect(() => {
+    const accountId = user?.id;
+    if (!accountId) return;
+    let active = true;
+    // Existing reading progress seeds history without inventing a translation.
+    supabase.from('reading_progress')
+      .select('book_key, current_chapter, last_read_at')
+      .eq('user_id', accountId).order('last_read_at', { ascending: false }).limit(200)
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        const previous: ReadingRecent[] = data.flatMap(row => {
+          const book = BIBLE_BOOKS.find(book => book.title === row.book_key);
+          if (!book || !row.current_chapter || row.current_chapter > book.totalChapters || !row.last_read_at) return [];
+          return [{ book: book.title, chapter: row.current_chapter, visitedAt: row.last_read_at }];
+        });
+        saveReadingRecents(accountId, previous);
+      });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const reference = (item: ReadingRecent) => `${tr(item.book)} ${item.chapter}${item.verse ? `:${item.verse}` : ''}`;
+  const translation = (item: ReadingRecent) => item.translationId ? getTranslationById(item.translationId)?.fullName : undefined;
+  const openReading = (item: ReadingRecent) => {
+    const book = BIBLE_BOOKS.find(book => book.title === item.book);
+    if (!book) return;
+    setExpanded(false);
+    navigate('/reading', { state: {
+      book: book.title, bookName: book.bookName, chapter: item.chapter,
+      totalChapters: book.totalChapters, verse: item.verse, translationId: item.translationId,
+    } });
+  };
+
+  if (!enabled) return null;
+
+  return (
+    <div className="min-w-0 border-t border-border/50 pt-3" data-testid="reading-recents">
+      <Button variant="ghost" size="sm" onClick={() => setExpanded(true)} className="mb-2 h-9 gap-1 px-0 hover:bg-transparent">
+        <span data-no-translate>{labels.recents}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 rtl:rotate-180" />
+      </Button>
+      {items.length === 0 ? (
+        <p className="pb-2 text-sm text-muted-foreground" data-no-translate>{labels.empty}</p>
+      ) : (
+        <div className="flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-2 -mx-1">
+          {items.slice(0, 8).map(item => (
+            <Button key={`${item.visitedAt}-${item.book}-${item.translationId ?? ''}`} variant="secondary"
+              onClick={() => openReading(item)} className="h-auto min-h-16 w-44 shrink-0 flex-col items-start justify-center gap-1 rounded-lg px-3 py-2 text-start font-normal">
+              <span className="w-full whitespace-normal break-normal text-sm">{reference(item)}</span>
+              {translation(item) && <span className="w-full whitespace-normal break-normal text-xs text-muted-foreground">{translation(item)}</span>}
+            </Button>
+          ))}
+        </div>
+      )}
+      <Dialog open={expanded} onOpenChange={setExpanded}>
+        <DialogPortal>
+        <DialogOverlay className="data-[state=open]:animate-none data-[state=closed]:animate-none" />
+        <DialogSurface aria-describedby={undefined}
+          className="fixed inset-0 z-[100] flex h-dvh max-h-none max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-background p-0 shadow-lg sm:inset-auto sm:left-1/2 sm:top-1/2 sm:h-[80dvh] sm:max-h-[48rem] sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
+          <div className="safe-top shrink-0 border-b border-border/50">
+            <div className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2 px-4 py-3">
+              <Button variant="ghost" size="icon" aria-label={tr('Back')} onClick={() => setExpanded(false)}>
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+              <DialogTitle className="text-center leading-normal tracking-normal" data-no-translate>{labels.recents}</DialogTitle>
+            </div>
+          </div>
+          <div className="safe-bottom min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5">
+            {items.length === 0 ? <p className="text-center text-sm text-muted-foreground" data-no-translate>{labels.empty}</p>
+              : groupReadingRecents(items).map(group => (
+                <section key={group.date} className="mb-6 space-y-2">
+                  <h3 className="px-1 text-sm font-semibold" data-no-translate>
+                    {new Intl.DateTimeFormat(language, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(group.items[0].visitedAt))}
+                  </h3>
+                  <div className="space-y-1">
+                    {group.items.map(item => (
+                      <Button key={`${item.book}-${item.chapter}-${item.translationId ?? ''}`} variant="secondary" onClick={() => openReading(item)}
+                        className="h-auto min-h-16 w-full flex-col items-start gap-1 rounded-lg px-3 py-3 text-start font-normal">
+                        <span className="w-full whitespace-normal break-normal">{reference(item)}</span>
+                        {translation(item) && <span className="w-full whitespace-normal break-normal text-xs text-muted-foreground">{translation(item)}</span>}
+                      </Button>
+                    ))}
+                  </div>
+                </section>
+              ))}
+          </div>
+        </DialogSurface>
+        </DialogPortal>
+      </Dialog>
+    </div>
+  );
+}
