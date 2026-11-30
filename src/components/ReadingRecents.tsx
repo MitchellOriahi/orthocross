@@ -60,7 +60,7 @@ export function ReadingRecents() {
     new Intl.DateTimeFormat(language, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(visitedAt));
 
   return (
-    <div className="min-w-0 border-t border-border/30 pt-2" data-testid="reading-recents">
+    <div className="min-w-0 pt-1" data-testid="reading-recents">
       <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(value => !value)}
         className="h-auto min-h-8 gap-1 rounded-md px-1 py-0.5 text-xs font-normal text-muted-foreground/80 hover:bg-transparent hover:text-muted-foreground">
         <span data-no-translate>{labels.recents}</span>

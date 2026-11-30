@@ -398,7 +398,7 @@ const Dashboard = () => {
             </Card>
           ) : lastReading ? (
             <Card className="border-2 border-primary/20 shadow-lg">
-              <CardContent className="p-6">
+              <CardContent className="p-6 pb-3">
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
