@@ -469,8 +469,8 @@ const Dashboard = () => {
                     <Play className="w-4 h-4" />
                     Continue Reading
                   </Button>
-                  <ReadingRecents />
                 </div>
+                <ReadingRecents />
               </CardContent>
             </Card>
           ) : null}
