@@ -57,3 +57,18 @@ describe('reading recents', () => {
     expect(readReadingRecents(storage, 'alice')).toHaveLength(1);
   });
 });
+import { readingRecentsLabels } from './readingRecentsLabels.ts';
+
+describe('reading recents labels', () => {
+  test('every app language supplies all recents wording', () => {
+    const languages = ['en', 'es', 'fr', 'pt', 'el', 'ru', 'uk', 'ro', 'sr', 'bg', 'ar', 'he', 'hy', 'ka', 'ml', 'am', 'ti'];
+    for (const language of languages) {
+      const labels = readingRecentsLabels(language);
+      for (const key of ['recents', 'reading', 'show', 'empty', 'all']) {
+        expect(typeof labels[key]).toBe('string');
+        expect(labels[key].length).toBeGreaterThan(0);
+      }
+    }
+    expect(readingRecentsLabels('zz').all).toBe(readingRecentsLabels('en').all);
+  });
+});
