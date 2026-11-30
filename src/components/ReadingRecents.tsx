@@ -59,15 +59,6 @@ export function ReadingRecents() {
   const dateHeading = (visitedAt: string) =>
     new Intl.DateTimeFormat(language, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(visitedAt));
 
-  const row = (item: ReadingRecent, wide: boolean) => (
-    <Button key={`${item.visitedAt}-${item.book}-${item.translationId ?? ''}`} variant="ghost"
-      onClick={() => openReading(item)}
-      className={`h-auto min-h-11 w-full flex-col items-start gap-0 rounded-md bg-transparent px-2 py-1.5 text-start font-normal text-muted-foreground hover:bg-transparent hover:text-foreground ${wide ? '' : 'min-h-10'}`}>
-      <span className="w-full whitespace-normal break-normal text-sm">{reference(item)}</span>
-      {translation(item) && <span className="w-full whitespace-normal break-normal text-[11px] leading-tight opacity-70">{translation(item)}</span>}
-    </Button>
-  );
-
   return (
     <div className="min-w-0 border-t border-border/30 pt-2" data-testid="reading-recents">
       <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(value => !value)}
@@ -75,36 +66,27 @@ export function ReadingRecents() {
         <span data-no-translate>{labels.recents}</span>
         <ChevronDown className={`h-3 w-3 shrink-0 opacity-70 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </Button>
-      {items.length === 0 ? (
-        <p className="pb-1 text-xs text-muted-foreground/70" data-no-translate>{labels.empty}</p>
-      ) : open ? (
-        <div className="-mx-1 pt-0.5">
-          <div className="max-h-72 space-y-4 overflow-y-auto overscroll-contain px-1">
-            {groupReadingRecents(items).map(group => (
-              <section key={group.date} className="space-y-0.5">
-                <h3 className="px-2 pb-1 text-xs font-normal tracking-wide text-muted-foreground/70" data-no-translate>
-                  {dateHeading(group.items[0].visitedAt)}
-                </h3>
-                {group.items.map(item => row(item, true))}
-              </section>
-            ))}
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => setExpanded(true)}
-            className="mt-1 h-auto min-h-8 rounded-md px-2 py-0.5 text-xs font-normal text-muted-foreground/80 hover:bg-transparent hover:text-muted-foreground">
-            <span data-no-translate>{labels.all}</span>
-          </Button>
-        </div>
-      ) : (
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto overscroll-x-contain px-1 py-1">
-          {items.slice(0, 8).map(item => (
-            <Button key={`${item.visitedAt}-${item.book}-${item.translationId ?? ''}`} variant="ghost"
-              onClick={() => openReading(item)}
-              className="h-auto min-h-10 w-auto shrink-0 flex-col items-start justify-center gap-0 rounded-md border border-border/30 bg-transparent px-2.5 py-1 text-start font-normal text-muted-foreground hover:bg-transparent hover:text-foreground">
-              <span className="max-w-44 truncate text-sm">{reference(item)}</span>
-              {translation(item) && <span className="max-w-44 truncate text-[11px] leading-tight opacity-70">{translation(item)}</span>}
+      {open && (
+        items.length === 0 ? (
+          <p className="px-1 pb-1 pt-1 text-xs text-muted-foreground/70" data-no-translate>{labels.empty}</p>
+        ) : (
+          <div className="-mx-1 pt-0.5">
+            <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain px-1 py-1">
+              {items.slice(0, 8).map(item => (
+                <Button key={`${item.visitedAt}-${item.book}-${item.chapter}-${item.translationId ?? ''}`} variant="ghost"
+                  onClick={() => openReading(item)}
+                  className="h-auto min-h-10 w-auto shrink-0 flex-col items-start justify-center gap-0 rounded-md border border-border/30 bg-transparent px-2.5 py-1 text-start font-normal text-muted-foreground hover:bg-transparent hover:text-foreground">
+                  <span className="max-w-44 truncate text-sm">{reference(item)}</span>
+                  {translation(item) && <span className="max-w-44 truncate text-[11px] leading-tight opacity-70">{translation(item)}</span>}
+                </Button>
+              ))}
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setExpanded(true)}
+              className="mt-1 h-auto min-h-8 rounded-md px-2 py-0.5 text-xs font-normal text-muted-foreground/80 hover:bg-transparent hover:text-muted-foreground">
+              <span data-no-translate>{labels.all}</span>
             </Button>
-          ))}
-        </div>
+          </div>
+        )
       )}
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogPortal>
@@ -127,7 +109,14 @@ export function ReadingRecents() {
                       {dateHeading(group.items[0].visitedAt)}
                     </h3>
                     <div className="space-y-0.5">
-                      {group.items.map(item => row(item, true))}
+                      {group.items.map(item => (
+                        <Button key={`${item.visitedAt}-${item.book}-${item.chapter}-${item.translationId ?? ''}`} variant="ghost"
+                          onClick={() => openReading(item)}
+                          className="h-auto min-h-11 w-full flex-col items-start gap-0 rounded-md bg-transparent px-2 py-1.5 text-start font-normal text-muted-foreground hover:bg-transparent hover:text-foreground">
+                          <span className="w-full whitespace-normal break-normal text-sm">{reference(item)}</span>
+                          {translation(item) && <span className="w-full whitespace-normal break-normal text-[11px] leading-tight opacity-70">{translation(item)}</span>}
+                        </Button>
+                      ))}
                     </div>
                   </section>
                 ))}
