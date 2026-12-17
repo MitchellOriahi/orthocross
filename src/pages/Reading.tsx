@@ -20,6 +20,7 @@ import { LanguageButton } from "@/components/LanguageButton";
 import { ChapterSelector } from "@/components/ChapterSelector";
 import { TranslationSelector } from "@/components/TranslationSelector";
 import { bibleContent, BIBLE_BOOKS } from "@/data/bibleContent";
+import { hasBundledScripture, loadBundledChapter } from "@/lib/additionalScripture";
 import { 
   BibleTranslation, 
   getUserPreferredTranslation,
@@ -102,7 +103,7 @@ const Reading = () => {
   const [currentVerseIndex, setCurrentVerseIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const pendingTargetVerseRef = useRef<number | null>(initialVerse);
-  const versesCacheKey = `cached_verses_${book}_${chapter}_${currentTranslation.id}`;
+  const versesCacheKey = `cached_verses_v2_${book}_${chapter}_${currentTranslation.id}`;
   const [verses, setVerses] = useState<Array<{number: number; text: string}>>(() => {
     try {
       const cached = sessionStorage.getItem(versesCacheKey);
@@ -114,6 +115,7 @@ const Reading = () => {
   const [loadingVerses, setLoadingVerses] = useState(() => {
     return !sessionStorage.getItem(versesCacheKey);
   });
+  const [reloadKey, setReloadKey] = useState(0);
   const [noteVerse, setNoteVerse] = useState<{ number: number; text: string } | null>(null);
   const [showLongPressHint, setShowLongPressHint] = useState(false);
   const [hintCountdown, setHintCountdown] = useState(3);
@@ -196,7 +198,7 @@ const Reading = () => {
   useEffect(() => {
     const loadVerses = async () => {
       const translationId = currentTranslation.id;
-      const cacheKey = `cached_verses_${book}_${chapter}_${translationId}`;
+      const cacheKey = `cached_verses_v2_${book}_${chapter}_${translationId}`;
 
       // Use cached verses for instant display; only show loader if no cache
       let hasCache = false;
@@ -219,8 +221,13 @@ const Reading = () => {
         try { sessionStorage.setItem(cacheKey, JSON.stringify(v)); } catch {}
       };
 
-      try {
-        // First, try to load from database with specific translation
+      const show = (v: Array<{number: number; text: string}>) => {
+        setVerses(v);
+        cacheVerses(v);
+      };
+
+      // Chapters saved in the backend, then the few samples shipped with the app.
+      const loadStored = async () => {
         const { data: dbVerses, error: dbError } = await supabase
           .from('bible_verses')
           .select('verse_number, verse_text')
@@ -228,73 +235,39 @@ const Reading = () => {
           .eq('chapter', chapter)
           .eq('translation', translationId)
           .order('verse_number');
-
         if (!dbError && dbVerses && dbVerses.length > 0) {
-          const formattedVerses = dbVerses.map(v => ({
-            number: v.verse_number,
-            text: v.verse_text
-          }));
-          setVerses(formattedVerses);
-          cacheVerses(formattedVerses);
-          setLoadingVerses(false);
+          return dbVerses.map(v => ({ number: v.verse_number, text: v.verse_text }));
+        }
+        return translationId === 'osb' ? (bibleContent[book]?.[chapter] ?? []) : [];
+      };
+
+      try {
+        const isCanonical = BIBLE_BOOKS.some(b => b.bookName === book && b.testament !== 'Additional');
+
+        if (isCanonical) {
+          // The 66 books always come complete from the chapter service; stored
+          // copies can be partial samples, so they are only a fallback.
+          let fetched: Array<{number: number; text: string}> = [];
+          try {
+            const { data, error } = await supabase.functions.invoke('fetch-bible-chapter', {
+              body: { book, chapter, translation: translationId }
+            });
+            if (error) throw error;
+            fetched = Array.isArray(data?.verses) ? data.verses : [];
+          } catch (error) {
+            console.error('Error fetching chapter:', error);
+          }
+          if (fetched.length === 0) fetched = await loadStored();
+          if (fetched.length > 0) show(fetched);
+          else if (!hasCache) setVerses([]);
           return;
         }
 
-        // If not in database, check hardcoded content (only for OSB/default translation)
-        if (translationId === 'osb') {
-          const hardcodedVerses = bibleContent[book]?.[chapter];
-          if (hardcodedVerses && hardcodedVerses.length > 0) {
-            setVerses(hardcodedVerses);
-            cacheVerses(hardcodedVerses);
-
-            // Save hardcoded verses to database for future use
-            const versesToInsert = hardcodedVerses.map(v => ({
-              book,
-              chapter,
-              verse_number: v.number,
-              verse_text: v.text,
-              translation: translationId
-            }));
-
-            await supabase
-              .from('bible_verses')
-              .upsert(versesToInsert, {
-                onConflict: 'book,chapter,verse_number,translation'
-              });
-
-            setLoadingVerses(false);
-            return;
-          }
-        }
-
-        // Try fetching from Bible API with translation
-        const { data, error } = await supabase.functions.invoke('fetch-bible-chapter', {
-          body: { book, chapter, translation: translationId }
-        });
-
-        if (error) throw error;
-
-        if (data?.verses && data.verses.length > 0) {
-          setVerses(data.verses);
-          cacheVerses(data.verses);
-
-          // Save API verses to database for future use
-          const versesToInsert = data.verses.map((v: {number: number, text: string}) => ({
-            book,
-            chapter,
-            verse_number: v.number,
-            verse_text: v.text,
-            translation: translationId
-          }));
-
-          await supabase
-            .from('bible_verses')
-            .upsert(versesToInsert, {
-              onConflict: 'book,chapter,verse_number,translation'
-            });
-        } else if (!hasCache) {
-          setVerses([]);
-        }
+        // Additional Readings: complete bundled text first, then stored chapters.
+        const bundled = hasBundledScripture(book) ? await loadBundledChapter(book, chapter) : [];
+        const additional = bundled.length > 0 ? bundled : await loadStored();
+        if (additional.length > 0) show(additional);
+        else if (!hasCache) setVerses([]);
       } catch (error) {
         console.error('Error loading verses:', error);
         if (!hasCache) setVerses([]);
@@ -304,7 +277,7 @@ const Reading = () => {
     };
 
     loadVerses();
-  }, [book, chapter, currentTranslation.id]);
+  }, [book, chapter, currentTranslation.id, reloadKey]);
 
 
   useEffect(() => {
@@ -1137,8 +1110,10 @@ const Reading = () => {
                   ) : (
                     <div className="text-center py-12 text-muted-foreground">
                       <BookMarked className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                      <p>Chapter content not yet available</p>
-                      <p className="text-sm mt-2">This chapter will be added soon</p>
+                      <p>Could not load this chapter right now.</p>
+                      <Button variant="outline" size="sm" className="mt-4" onClick={(e) => { e.stopPropagation(); setReloadKey(k => k + 1); }}>
+                        Try Again
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -1256,8 +1231,10 @@ const Reading = () => {
                   ) : (
                     <div className="text-center py-12 text-muted-foreground">
                       <BookMarked className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                      <p>Chapter content not yet available</p>
-                      <p className="text-sm mt-2">This chapter will be added soon</p>
+                      <p>Could not load this chapter right now.</p>
+                      <Button variant="outline" size="sm" className="mt-4" onClick={(e) => { e.stopPropagation(); setReloadKey(k => k + 1); }}>
+                        Try Again
+                      </Button>
                     </div>
                   )}
                 </div>

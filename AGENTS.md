@@ -51,10 +51,10 @@
 - Reader gestures use a shared tested axis lock and full two-axis travel; user-driven scroll direction supplements touch visibility while ignoring overscroll and programmatic movement, preventing accidental page turns and delayed bar reveals.
 - LanguageContext sets lang/dir/fallback; reveal switches after React and DOM translation settle.
 - public/i18n drives DOM translation; protect scripture/whole words. content_keys.py checks History/Saints; audit typed and DOM church-family labels for meaning.
-- Offer the OSB plus the app language's own Bibles, fetched from fixed public sources by the chapter function.
+- Bibles: KJV plus the app language's own, loaded first from the chapter function's tested public sources (stored rows are partial samples); Additional Readings ship as lazy JSON.
 - DonorTierName uses angelic dictionary keys; billing ranks stay unchanged.
 - Reminder runs auth via a grant-less scheduler_secrets row and send leaderboard pushes server-side, so closed apps still get them.
-- Open the Scripture reader at the top of its chapter on mount: an in-app route change keeps the window's old scroll position, so the reader resets scroll before paint.
+- The Scripture reader resets scroll before paint on mount, since in-app route changes keep the old scroll position.
 - Bundle streak sticker mascots as transparent local assets with semantic theme styling; artwork must never delay or change streak evaluation.
 - The first-ever Bible completion "i" opens Mark Chapters as Read with the explanation sticker layered above it, so dismissing the sticker leaves the reader in that section; the dialog stays locked against outside/escape dismissal only while the sticker is up, and the sticker sits above the dialog portal with its own pointer events.
 - Fasting/feast data and "what is today" rules live in supabase/functions/_shared/orthodoxCalendar.ts, re-exported by src/data/fastingEvents.ts, so the calendar screen and widget backend cannot drift; years without hand-entered moveable lists are computed from Julian-Paschalion Pascha using the existing list offsets. Oriental entries are scoped to one church family (Alexandrian, Syriac/Malankara, Armenian) chosen by branch or the calendar dropdown and saved to the profile, because those churches keep different fixed dates, Lent lengths and Paschalions.
